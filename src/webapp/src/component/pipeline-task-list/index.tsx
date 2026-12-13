@@ -301,6 +301,7 @@ class PipelineTaskList extends Component<object, PipelineTaskListState> {
       'cloud_upload': '云盘上传',
       'custom_command': '自定义命令',
       'burn_subtitles': '烧录字幕',
+      'convert_mkv_hevc': '转码MKV(H.265)',
     };
     return labels[stageName] || stageName;
   };

@@ -2210,6 +2210,30 @@ func applyConfigUpdates(c *configs.Config, updates map[string]interface{}) error
 		if deleteSource, ok := orf["burn_delete_source"].(bool); ok {
 			c.OnRecordFinished.BurnDeleteSource = deleteSource
 		}
+		if enable, ok := orf["convert_to_mkv_hevc"].(bool); ok {
+			c.OnRecordFinished.ConvertToMkvHevc = enable
+		}
+		if v, ok := orf["mkv_hevc_codec"].(string); ok {
+			c.OnRecordFinished.MkvHevcCodec = v
+		}
+		if v, ok := orf["mkv_hevc_crf"].(string); ok {
+			c.OnRecordFinished.MkvHevcCrf = v
+		}
+		if v, ok := orf["mkv_hevc_preset"].(string); ok {
+			c.OnRecordFinished.MkvHevcPreset = v
+		}
+		if v, ok := orf["mkv_hevc_audio_codec"].(string); ok {
+			c.OnRecordFinished.MkvHevcAudioCodec = v
+		}
+		if v, ok := orf["mkv_hevc_extra_args"].(string); ok {
+			c.OnRecordFinished.MkvHevcExtraArgs = v
+		}
+		if v, ok := orf["mkv_hevc_delete_source"].(bool); ok {
+			c.OnRecordFinished.MkvHevcDeleteSource = v
+		}
+		if v, ok := orf["mkv_hevc_max_concurrent"].(float64); ok && v >= 1 {
+			c.OnRecordFinished.MkvHevcMaxConcurrent = int(v)
+		}
 		// 处理云上传配置
 		if cloudUpload, ok := orf["cloud_upload"].(map[string]interface{}); ok {
 			if enable, ok := cloudUpload["enable"].(bool); ok {

@@ -855,6 +855,26 @@ func TestCandidateOutputFilePathsForValidation(t *testing.T) {
 			want:             []string{"/out/recording.mkv", "/out/.burning_recording.burned.mkv"},
 		},
 		{
+			name:             "FLV 启用 MKV/H.265 转码预留临时与输出路径",
+			fileName:         "/out/recording.flv",
+			effectiveParser:  ffmpeg.Name,
+			onRecordFinished: configs.OnRecordFinished{ConvertToMkvHevc: true},
+			want:             []string{"/out/recording.flv", "/out/.hevc_converting_recording.mkv", "/out/recording.mkv"},
+		},
+		{
+			name:             "字幕烧录后再转码 H.265 时输出使用 .hevc.mkv 避免覆盖烧录结果",
+			fileName:         "/out/recording.ts",
+			effectiveParser:  ffmpeg.Name,
+			onRecordFinished: configs.OnRecordFinished{BurnSubtitles: true, ConvertToMkvHevc: true, SaveCover: true},
+			want: []string{
+				"/out/recording.ts",
+				"/out/.burning_recording.mkv",
+				"/out/.hevc_converting_recording.hevc.mkv",
+				"/out/recording.hevc.mkv",
+				"/out/recording.hevc.jpg",
+			},
+		},
+		{
 			name:             "配置自定义命令行时不预留内置 Pipeline 产物路径",
 			fileName:         "/out/recording.flv",
 			effectiveParser:  ffmpeg.Name,

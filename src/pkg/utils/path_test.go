@@ -108,3 +108,27 @@ func TestBurnedVideoPath(t *testing.T) {
 		}
 	}
 }
+
+func TestHevcMkvPath(t *testing.T) {
+	tests := map[string]string{
+		"/out/live.flv":        "/out/live.mkv",
+		"/out/live.TS":         "/out/live.mkv",
+		"/out/live.mp4":        "/out/live.mkv",
+		"/out/live.mkv":        "/out/live.hevc.mkv",
+		"/out/live.MKV":        "/out/live.hevc.mkv",
+		"/out/clip.01.flv":     "/out/clip.01.mkv",
+		"/out/live_PART001.ts": "/out/live_PART001.mkv",
+	}
+	for source, want := range tests {
+		got := HevcMkvPath(source)
+		if got != want {
+			t.Errorf("HevcMkvPath(%q) = %q, want %q", source, got, want)
+		}
+		if strings.EqualFold(got, source) {
+			t.Errorf("HevcMkvPath(%q) 不能等于源文件", source)
+		}
+	}
+	if got, want := HevcMkvTempPath("/out/live.mkv"), "/out/.hevc_converting_live.mkv"; got != want {
+		t.Errorf("HevcMkvTempPath = %q, want %q", got, want)
+	}
+}

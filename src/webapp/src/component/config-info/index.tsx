@@ -97,6 +97,14 @@ interface EffectiveConfig {
     burn_subtitles_preset: string;
     burn_delete_ass: boolean;
     burn_delete_source: boolean;
+    convert_to_mkv_hevc: boolean;
+    mkv_hevc_codec: string;
+    mkv_hevc_crf: string;
+    mkv_hevc_preset: string;
+    mkv_hevc_audio_codec: string;
+    mkv_hevc_extra_args: string;
+    mkv_hevc_delete_source: boolean;
+    mkv_hevc_max_concurrent: number;
   };
   openlist: {
     port: number;
@@ -715,6 +723,46 @@ const GlobalSettings: React.FC<{
           <ConfigField label="烧录弹幕字幕" description="将 ASS 弹幕字幕硬编码到视频中（需要开启弹幕录制）">
             <Form.Item name={['on_record_finished', 'burn_subtitles']} valuePropName="checked" noStyle>
               <Switch />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="转码为 MKV (H.265)" description="录制完成后用 ffmpeg 将每个录制文件转码为 MKV 容器 + H.265 视频，输出为同名 .mkv（源文件已是 .mkv 时输出 .hevc.mkv）。后台排队执行，不影响下一次录制">
+            <Form.Item name={['on_record_finished', 'convert_to_mkv_hevc']} valuePropName="checked" noStyle>
+              <Switch />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="H.265 视频编码器" description="默认 libx265（CPU）；也可填 hevc_nvenc、hevc_qsv、hevc_vaapi 等硬件编码器（需要 ffmpeg 支持）">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_codec']} noStyle>
+              <Input placeholder="libx265" style={{ width: 200 }} />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="H.265 质量值" description="libx265 对应 -crf，nvenc 对应 -cq，qsv 对应 -global_quality，vaapi 对应 -qp，数值越小画质越高、体积越大。默认 26">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_crf']} noStyle>
+              <Input placeholder="26" style={{ width: 120 }} />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="H.265 编码预设" description="如 libx265 的 ultrafast ~ veryslow，默认 medium；留空则不传 -preset（vaapi 不使用）">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_preset']} noStyle>
+              <Input placeholder="medium" style={{ width: 160 }} />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="H.265 音频编码" description="默认 copy（直接复制音频流）">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_audio_codec']} noStyle>
+              <Input placeholder="copy" style={{ width: 160 }} />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="H.265 额外 ffmpeg 参数" description="追加在输出文件之前，可覆盖默认参数；支持引号，例如 -pix_fmt yuv420p10le -vf &quot;scale=-2:1080&quot;">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_extra_args']} noStyle>
+              <Input placeholder="留空表示不追加" style={{ width: 500 }} />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="H.265 转码后删除源文件" description="转码成功后标记源文件待删除，全部处理阶段完成后才真正删除；转码失败时始终保留源文件">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_delete_source']} valuePropName="checked" noStyle>
+              <Switch />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="H.265 最大并发转码数" description="同时进行的转码文件数上限，默认 1。转码很占用 CPU/GPU，建议保持较小值">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_max_concurrent']} noStyle>
+              <InputNumber min={1} max={16} style={{ width: 120 }} />
             </Form.Item>
           </ConfigField>
         </Card>

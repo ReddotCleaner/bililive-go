@@ -155,6 +155,37 @@ cookies:
 
 `虎牙录制内容` 中的 `礼物消息` 默认开启，关闭后只录制普通弹幕。使用 YAML 时，对应的配置项为 `danmaku_enable` 和 `danmaku.record_huya_gift`。字幕和实时面板默认隐藏昵称，可通过 `显示弹幕发送人`（`danmaku.show_username`）开启。
 
+## 录制完成后转码为 MKV (H.265)
+
+默认关闭。开启后，每个录制文件写完（后处理管道里的 `convert_mkv_hevc` 阶段）会自动用 ffmpeg 转码为 **MKV 容器 + H.265/HEVC 视频**。可以在网页 `设置` → `录制完成后动作` 里配置，也可以直接改 `config.yml`：
+
+```yaml
+on_record_finished:
+  convert_to_mkv_hevc: true        # 总开关，默认 false
+  mkv_hevc_codec: libx265          # 视频编码器，默认 libx265；也可用 hevc_nvenc / hevc_qsv / hevc_vaapi 等
+  mkv_hevc_crf: "26"               # 质量值，越小画质越高、体积越大，默认 26
+  mkv_hevc_preset: medium          # 编码预设，默认 medium，留空则不传 -preset
+  mkv_hevc_audio_codec: copy       # 音频编码器，默认 copy（直接复制音频流）
+  mkv_hevc_extra_args: ""          # 额外 ffmpeg 参数，追加在输出文件之前，例如 -pix_fmt yuv420p10le
+  mkv_hevc_delete_source: false    # 转码成功后删除源文件，默认 false
+  mkv_hevc_max_concurrent: 1       # 同时转码的文件数上限，默认 1
+```
+
+行为说明：
+
+* **ffmpeg 路径** 复用全局/平台/直播间的 `ffmpeg_path`，未设置时使用自动下载或系统 PATH 中的 ffmpeg。所选编码器必须被该 ffmpeg 支持，否则转码失败。
+* **异步排队**：转码在后台后处理任务中执行，不会阻塞下一次录制。所有直播间共用一个全局并发上限 `mkv_hevc_max_concurrent`，超出的文件排队等待。
+* **输出文件**：与源文件同目录、同名，扩展名为 `.mkv`。源文件本身已是 `.mkv`（例如开启了弹幕烧录）时输出为 `xxx.hevc.mkv`，绝不覆盖源文件。先写入隐藏的临时文件 `.hevc_converting_xxx.mkv`，成功后再重命名。
+* **失败处理**：转码失败（ffmpeg 报错、编码器不可用等）时清理临时文件、保留原文件，并把 ffmpeg 的 stderr 末尾写入日志；该文件不会被删除，后续阶段（上传等）仍会处理原文件。
+* **分段录制**：一场直播被分成多个文件时，每个已完成的文件各自转码为同名 `.mkv`；某个分段失败不影响其他分段。
+* **与其他阶段的顺序**：位于 `convert_to_mp4`、`burn_subtitles` 之后，`save_cover`、云上传、自定义命令之前，只转码处理链末端的文件，不会对同一场直播中间产物（如先转成 mp4 的 flv）重复转码。
+* **已是 H.265 的源**：若源视频已经是 HEVC 且没有设置额外参数，只做转封装（`-c:v copy`），不会二次有损编码；源文件已经是 MKV + HEVC 时直接跳过。
+* **删除源文件**：`mkv_hevc_delete_source: true` 时，转码成功的源文件会被标记，待整个后处理管道全部成功后才删除。
+* **硬件编码**：`mkv_hevc_crf` 会按编码器映射为对应参数（libx265 → `-crf`，hevc_nvenc → `-rc vbr -cq`，hevc_qsv → `-global_quality`，hevc_vaapi → `-qp`）；其他编码器不会自动加质量参数，请用 `mkv_hevc_extra_args` 指定。hevc_vaapi 通常还需要 `-vaapi_device /dev/dri/renderD128 -vf format=nv12,hwupload`。
+* 自定义命令 `custom_commandline` 非空时整个内置后处理管道（含本功能）不会运行，这是原有行为。
+
+> **Docker 提示**：amd64/arm64 镜像不预装 ffmpeg，运行时自动下载 BtbN 的 gpl 构建（通常包含 libx265、NVENC 等编码器）；arm/v7 镜像使用 apt 安装的 Debian ffmpeg。如果通过 `ffmpeg_path` 指定了不带 libx265 的 ffmpeg，转码会失败并保留原文件，可用 `ffmpeg -encoders | grep 265` 确认。使用 `hevc_nvenc` / `hevc_qsv` / `hevc_vaapi` 时，容器还需要透传对应的 GPU 设备。
+
 ## 网页播放器
 
 点击对应直播间行右边的 `文件` 链接可以跳转到对应直播间的录播目录中。  

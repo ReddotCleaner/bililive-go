@@ -48,6 +48,24 @@ on_record_finished:
   burn_subtitles_preset: medium
   burn_delete_ass: false
   burn_delete_source: false
+  # 录制完成后用 ffmpeg 把每个录制文件转码为 MKV 容器 + H.265 视频（默认关闭）
+  # 输出为同目录同名的 .mkv；源文件本身已是 .mkv 时输出 .hevc.mkv，不会覆盖源文件
+  # 转码在后台排队执行，失败时保留源文件；ffmpeg 需带有对应编码器（如 libx265）
+  convert_to_mkv_hevc: false
+  # H.265 视频编码器：libx265（CPU，默认）、hevc_nvenc、hevc_qsv、hevc_vaapi 等
+  mkv_hevc_codec: libx265
+  # 质量值：libx265 -crf、hevc_nvenc -cq、hevc_qsv -global_quality、hevc_vaapi -qp；越小画质越高
+  mkv_hevc_crf: "26"
+  # 编码预设，留空则不传 -preset（hevc_vaapi 不使用）
+  mkv_hevc_preset: medium
+  # 音频编码器，copy 表示直接复制音频流
+  mkv_hevc_audio_codec: copy
+  # 额外 ffmpeg 参数（支持引号），追加在输出文件之前，可覆盖默认参数
+  mkv_hevc_extra_args: ""
+  # 转码成功后删除源文件；转码失败时始终保留
+  mkv_hevc_delete_source: false
+  # 同时转码的文件数上限，默认 1
+  mkv_hevc_max_concurrent: 1
 timeout_in_us: 60000000
 danmaku_enable: false
 danmaku:
@@ -167,3 +185,13 @@ update:
   check_interval_hours: 6
   auto_download: true
   include_prerelease: false
+platform_configs:
+  bilibili:
+    danmaku:
+      font_size: 0
+      font_name: ""
+      scroll_area: ""
+      scroll_time: 0
+      resolution: ""
+      opacity: 255
+    name: ""

@@ -42,6 +42,24 @@ func BurnedVideoPath(source string) string {
 	return base + ".mkv"
 }
 
+// HevcMkvTempPrefix 是 MKV/H.265 转码临时文件的文件名前缀。
+const HevcMkvTempPrefix = ".hevc_converting_"
+
+// HevcMkvPath 返回 MKV/H.265 转码的输出路径：同目录同基名，扩展名 .mkv。
+// 源文件本身已是 .mkv 时改用 .hevc.mkv，保证不会覆盖源文件。
+func HevcMkvPath(source string) string {
+	base := RecordingBase(source)
+	if strings.EqualFold(filepath.Ext(source), ".mkv") {
+		return base + ".hevc.mkv"
+	}
+	return base + ".mkv"
+}
+
+// HevcMkvTempPath 返回输出路径对应的隐藏临时文件路径，转码成功后再重命名为输出路径。
+func HevcMkvTempPath(output string) string {
+	return filepath.Join(filepath.Dir(output), HevcMkvTempPrefix+filepath.Base(output))
+}
+
 // RecordingVideoBase 只为可关联弹幕的视频返回基名，排除封面、文本和字幕本身。
 func RecordingVideoBase(path string) (string, bool) {
 	ext := RecordingExt(path)

@@ -492,6 +492,13 @@ func candidateOutputFilePathsForValidation(
 		pipelineInputPath = mkvPath
 	}
 
+	if onRecordFinished.ConvertToMkvHevc {
+		hevcPath := utils.HevcMkvPath(pipelineInputPath)
+		addCandidate(utils.HevcMkvTempPath(hevcPath))
+		addCandidate(hevcPath)
+		pipelineInputPath = hevcPath
+	}
+
 	if onRecordFinished.SaveCover {
 		addCandidate(replaceFileExt(pipelineInputPath, ".jpg"))
 	}

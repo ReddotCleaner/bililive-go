@@ -32,6 +32,21 @@ func DecorateConfigNode(node *yaml.Node) {
 # 负数为非法值，程序会输出 log 提醒，并无视所设定的数值`, "")
 	}
 
+	orfNode := findNode(root, "on_record_finished")
+	if orfNode != nil {
+		setFieldComment(orfNode, "convert_to_mkv_hevc",
+			`# 录制完成后用 ffmpeg 把每个录制文件转码为 MKV 容器 + H.265 视频（默认关闭）
+# 输出为同目录同名的 .mkv；源文件本身已是 .mkv 时输出 .hevc.mkv，不会覆盖源文件
+# 转码在后台排队执行，失败时保留源文件；ffmpeg 需带有对应编码器（如 libx265）`, "")
+		setFieldComment(orfNode, "mkv_hevc_codec", "# H.265 视频编码器：libx265（CPU，默认）、hevc_nvenc、hevc_qsv、hevc_vaapi 等", "")
+		setFieldComment(orfNode, "mkv_hevc_crf", "# 质量值：libx265 -crf、hevc_nvenc -cq、hevc_qsv -global_quality、hevc_vaapi -qp；越小画质越高", "")
+		setFieldComment(orfNode, "mkv_hevc_preset", "# 编码预设，留空则不传 -preset（hevc_vaapi 不使用）", "")
+		setFieldComment(orfNode, "mkv_hevc_audio_codec", "# 音频编码器，copy 表示直接复制音频流", "")
+		setFieldComment(orfNode, "mkv_hevc_extra_args", "# 额外 ffmpeg 参数（支持引号），追加在输出文件之前，可覆盖默认参数", "")
+		setFieldComment(orfNode, "mkv_hevc_delete_source", "# 转码成功后删除源文件；转码失败时始终保留", "")
+		setFieldComment(orfNode, "mkv_hevc_max_concurrent", "# 同时转码的文件数上限，默认 1", "")
+	}
+
 	setFieldHeadComment(root, "notify", "# 通知服务配置")
 	notifyNode := findNode(root, "notify")
 	if notifyNode != nil {

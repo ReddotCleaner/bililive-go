@@ -12,6 +12,8 @@ const (
 	StageNameCloudUpload   = "cloud_upload"
 	StageNameCustomCmd     = "custom_command"
 	StageNameBurnSubtitles = "burn_subtitles"
+	// StageNameConvertMkvHevc 将录制文件转码为 MKV 容器 + H.265 视频
+	StageNameConvertMkvHevc = "convert_mkv_hevc"
 )
 
 // 阶段选项键常量
@@ -40,6 +42,12 @@ const (
 	OptionCrf = "crf"
 	// OptionPreset 编码预设
 	OptionPreset = "preset"
+	// OptionAudioCodec 音频编码器（convert_mkv_hevc，默认 copy）
+	OptionAudioCodec = "audio_codec"
+	// OptionExtraArgs 追加的额外 ffmpeg 参数（convert_mkv_hevc）
+	OptionExtraArgs = "extra_args"
+	// OptionMaxConcurrent 同时进行的转码数量上限（convert_mkv_hevc）
+	OptionMaxConcurrent = "max_concurrent"
 	// OptionBurnDeleteAss 烧录后是否删除 ASS 文件
 	OptionBurnDeleteAss = "burn_delete_ass"
 	// OptionBurnDeleteSource 烧录后是否删除源视频文件
@@ -63,6 +71,15 @@ type OnRecordFinishedPipeline struct {
 	BurnSubtitlesPreset   string               `yaml:"burn_subtitles_preset,omitempty" json:"burn_subtitles_preset,omitempty"`
 	BurnDeleteAss         bool                 `yaml:"burn_delete_ass,omitempty" json:"burn_delete_ass,omitempty"`
 	BurnDeleteSource      bool                 `yaml:"burn_delete_source,omitempty" json:"burn_delete_source,omitempty"`
+
+	ConvertToMkvHevc     bool   `yaml:"convert_to_mkv_hevc,omitempty" json:"convert_to_mkv_hevc,omitempty"`
+	MkvHevcCodec         string `yaml:"mkv_hevc_codec,omitempty" json:"mkv_hevc_codec,omitempty"`
+	MkvHevcCrf           string `yaml:"mkv_hevc_crf,omitempty" json:"mkv_hevc_crf,omitempty"`
+	MkvHevcPreset        string `yaml:"mkv_hevc_preset,omitempty" json:"mkv_hevc_preset,omitempty"`
+	MkvHevcAudioCodec    string `yaml:"mkv_hevc_audio_codec,omitempty" json:"mkv_hevc_audio_codec,omitempty"`
+	MkvHevcExtraArgs     string `yaml:"mkv_hevc_extra_args,omitempty" json:"mkv_hevc_extra_args,omitempty"`
+	MkvHevcDeleteSource  bool   `yaml:"mkv_hevc_delete_source,omitempty" json:"mkv_hevc_delete_source,omitempty"`
+	MkvHevcMaxConcurrent int    `yaml:"mkv_hevc_max_concurrent,omitempty" json:"mkv_hevc_max_concurrent,omitempty"`
 
 	// 新格式字段
 	Pipeline *PipelineConfig `yaml:"pipeline,omitempty" json:"pipeline,omitempty"`
@@ -124,6 +141,22 @@ func ConvertLegacyConfig(legacy *configs.OnRecordFinished) *PipelineConfig {
 				OptionPreset:           legacy.BurnSubtitlesPreset,
 				OptionBurnDeleteAss:    legacy.BurnDeleteAss,
 				OptionBurnDeleteSource: legacy.BurnDeleteSource,
+			},
+		})
+	}
+
+	// MKV/H.265 转码（在 MP4 转换和字幕烧录之后，封面提取之前）
+	if legacy.ConvertToMkvHevc {
+		stages = append(stages, StageConfig{
+			Name: StageNameConvertMkvHevc,
+			Options: map[string]any{
+				OptionCodec:         legacy.MkvHevcCodec,
+				OptionCrf:           legacy.MkvHevcCrf,
+				OptionPreset:        legacy.MkvHevcPreset,
+				OptionAudioCodec:    legacy.MkvHevcAudioCodec,
+				OptionExtraArgs:     legacy.MkvHevcExtraArgs,
+				OptionDeleteSource:  legacy.MkvHevcDeleteSource,
+				OptionMaxConcurrent: legacy.MkvHevcMaxConcurrent,
 			},
 		})
 	}

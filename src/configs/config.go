@@ -465,6 +465,16 @@ type OnRecordFinished struct {
 	BurnSubtitlesPreset   string       `yaml:"burn_subtitles_preset" json:"burn_subtitles_preset"` // 烧录用编码预设，默认 medium
 	BurnDeleteAss         bool         `yaml:"burn_delete_ass" json:"burn_delete_ass"`             // 烧录后删除 ASS 文件
 	BurnDeleteSource      bool         `yaml:"burn_delete_source" json:"burn_delete_source"`       // 烧录后删除源视频文件
+
+	// 录制完成后用 ffmpeg 将每个录制文件转码为 MKV 容器 + H.265 视频
+	ConvertToMkvHevc     bool   `yaml:"convert_to_mkv_hevc" json:"convert_to_mkv_hevc"`         // 是否启用，默认关闭
+	MkvHevcCodec         string `yaml:"mkv_hevc_codec" json:"mkv_hevc_codec"`                   // 视频编码器，默认 libx265，可用 hevc_nvenc / hevc_qsv / hevc_vaapi 等
+	MkvHevcCrf           string `yaml:"mkv_hevc_crf" json:"mkv_hevc_crf"`                       // 质量值（libx265 -crf；nvenc -cq；qsv -global_quality；vaapi -qp），默认 26
+	MkvHevcPreset        string `yaml:"mkv_hevc_preset" json:"mkv_hevc_preset"`                 // 编码预设，默认 medium
+	MkvHevcAudioCodec    string `yaml:"mkv_hevc_audio_codec" json:"mkv_hevc_audio_codec"`       // 音频编码器，默认 copy
+	MkvHevcExtraArgs     string `yaml:"mkv_hevc_extra_args" json:"mkv_hevc_extra_args"`         // 额外 ffmpeg 参数，追加在输出文件之前
+	MkvHevcDeleteSource  bool   `yaml:"mkv_hevc_delete_source" json:"mkv_hevc_delete_source"`   // 转码成功后删除源文件，默认 false
+	MkvHevcMaxConcurrent int    `yaml:"mkv_hevc_max_concurrent" json:"mkv_hevc_max_concurrent"` // 同时转码的文件数上限，默认 1
 }
 
 type Log struct {
@@ -1168,6 +1178,15 @@ var defaultConfig = Config{
 		BurnSubtitlesPreset: "medium",
 		BurnDeleteAss:       false,
 		BurnDeleteSource:    false,
+
+		ConvertToMkvHevc:     false,
+		MkvHevcCodec:         "libx265",
+		MkvHevcCrf:           "26",
+		MkvHevcPreset:        "medium",
+		MkvHevcAudioCodec:    "copy",
+		MkvHevcExtraArgs:     "",
+		MkvHevcDeleteSource:  false,
+		MkvHevcMaxConcurrent: 1,
 	},
 	TimeoutInUs: 60000000,
 	Danmaku:     defaultDanmakuConfig,
