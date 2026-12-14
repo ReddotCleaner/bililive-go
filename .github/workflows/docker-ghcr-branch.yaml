@@ -101,7 +101,7 @@ jobs:
           context: .
           file: Dockerfile
           platforms: ${{ matrix.platform }}
-          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
+          outputs: type=image,name=ghcr.io/reddotcleaner/bililive-go,push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=branch-docker-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=branch-docker-${{ matrix.arch }}
       - name: Export digest
