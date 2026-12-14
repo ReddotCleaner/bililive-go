@@ -1,0 +1,153 @@
+name: Docker image (GHCR, feature branch)
+
+# 为 fork 的功能分支构建多架构 Docker 镜像并推送到 GHCR（不推送 Docker Hub、不创建 Release）
+on:
+  push:
+    branches:
+      - feat/post-record-mkv-h265
+    paths:
+      - '.github/workflows/docker-ghcr-branch.yaml'
+      - 'src/**'
+      - 'Dockerfile'
+      - 'entrypoint.sh'
+      - 'config.docker.yml'
+      - 'scripts/**'
+      - 'Makefile'
+      - 'go.mod'
+      - 'go.sum'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+
+jobs:
+  build-bins:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25'
+          cache: true
+          cache-dependency-path: '**/go.sum'
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.node-version'
+          cache: yarn
+          cache-dependency-path: 'src/webapp/yarn.lock'
+      - name: Build Web Page
+        run: make build-web
+      - name: Build linux binaries (amd64, arm64, arm)
+        run: |
+          for arch in amd64 arm64 arm; do
+            make PLATFORM=linux ARCH=$arch bililive
+          done
+          ls -la bin/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bililive-bins
+          path: bin/bililive-linux-*
+          if-no-files-found: error
+
+  docker:
+    needs: build-bins
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux/amd64
+            arch: amd64
+          - platform: linux/arm64/v8
+            arch: arm64
+          - platform: linux/arm/v7
+            arch: arm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: bililive-bins
+          path: bin
+      - name: Prepare bgo binary for Docker
+        run: |
+          mkdir -p docker-context/bin
+          cp "bin/bililive-linux-${{ matrix.arch }}" docker-context/bin/bililive-go
+          chmod +x docker-context/bin/bililive-go
+          ls -la docker-context/bin/
+      - name: Pre-download built-in tools
+        run: |
+          mkdir -p docker-context/tools
+          node scripts/docker-prepare-tools.mjs "${{ matrix.arch }}" docker-context/tools
+          find docker-context/tools -maxdepth 4 | head -50
+      - name: Set up QEMU
+        if: matrix.arch != 'amd64'
+        uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push single-platform image
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile
+          platforms: ${{ matrix.platform }}
+          outputs: type=image,name=ghcr.io/${{ github.repository }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=branch-docker-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=branch-docker-${{ matrix.arch }}
+      - name: Export digest
+        run: |
+          mkdir -p /tmp/digests
+          digest="${{ steps.build.outputs.digest }}"
+          touch "/tmp/digests/${digest#sha256:}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: docker-digest-${{ matrix.arch }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: /tmp/digests
+          pattern: docker-digest-*
+          merge-multiple: true
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create and push multi-arch manifest
+        working-directory: /tmp/digests
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          BRANCH_TAG="$(echo "${GITHUB_REF_NAME}" | tr '/' '-')"
+          SHA_TAG="sha-${GITHUB_SHA::7}"
+          ARGS=()
+          for dgst in *; do
+            if echo "$dgst" | grep -qE '^[0-9a-f]{64}$'; then
+              ARGS+=("${IMAGE}@sha256:$dgst")
+            fi
+          done
+          if [ "${#ARGS[@]}" -eq 0 ]; then
+            echo "::error::no digests found"; exit 1
+          fi
+          for tag in "$BRANCH_TAG" "$SHA_TAG"; do
+            docker buildx imagetools create -t "${IMAGE}:${tag}" "${ARGS[@]}"
+          done
+          docker buildx imagetools inspect "${IMAGE}:${BRANCH_TAG}"
