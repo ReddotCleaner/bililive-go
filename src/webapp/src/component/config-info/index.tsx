@@ -105,6 +105,7 @@ interface EffectiveConfig {
     mkv_hevc_extra_args: string;
     mkv_hevc_delete_source: boolean;
     mkv_hevc_max_concurrent: number;
+    mkv_hevc_output_dir: string;
   };
   openlist: {
     port: number;
@@ -753,6 +754,11 @@ const GlobalSettings: React.FC<{
           <ConfigField label="H.265 额外 ffmpeg 参数" description="追加在输出文件之前，可覆盖默认参数；支持引号，例如 -pix_fmt yuv420p10le -vf &quot;scale=-2:1080&quot;">
             <Form.Item name={['on_record_finished', 'mkv_hevc_extra_args']} noStyle>
               <Input placeholder="留空表示不追加" style={{ width: 500 }} />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="输出目录" description="H.265 转码结果的保存目录。留空：与源文件同一目录；相对路径（如 hevc）：源文件所在目录下的 hevc 子目录；绝对路径（如 /hevc）：保存到 /hevc 下，并保留源文件目录相对录制输出路径 out_put_path 的子目录结构（如按主播分目录），若源文件不在 out_put_path 下则直接保存到 /hevc。目录不存在时自动创建">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_output_dir']} noStyle>
+              <Input placeholder="留空则与源文件同目录，如 hevc 或 /hevc" style={{ width: 360 }} />
             </Form.Item>
           </ConfigField>
           <ConfigField label="H.265 转码后删除源文件" description="转码成功后标记源文件待删除，全部处理阶段完成后才真正删除；转码失败时始终保留源文件">

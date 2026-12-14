@@ -420,3 +420,56 @@ func TestConvertMkvHevcStage_E2E_MultiSegmentAndDeleteSource(t *testing.T) {
 	require.NoFileExists(t, filepath.Join(dir, "room_003.mkv"))
 	require.Contains(t, st.(*ConvertMkvHevcStage).GetLogs(), "保留原文件")
 }
+
+func TestTranscodeToMkvHevcTo_OutputDir(t *testing.T) {
+	h := requireHevcTools(t)
+	logger, _ := testLogger()
+	root := t.TempDir()
+	outPut := filepath.Join(root, "Videos")
+	srcDir := filepath.Join(outPut, "bilibili", "主播A")
+	require.NoError(t, os.MkdirAll(srcDir, 0o755))
+	opts := HevcOptions{Preset: "ultrafast", Crf: "30"}
+
+	// 相对目录：<源文件目录>/hevc/，目录自动创建
+	src := filepath.Join(srcDir, "live.flv")
+	h.makeSample(t, src, "", "")
+	res, err := TranscodeToMkvHevcTo(context.Background(), logger, h.ffmpeg, src, opts, "hevc", outPut)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(srcDir, "hevc", "live.mkv"), res.Output)
+	require.FileExists(t, res.Output)
+	format, v, _ := h.probe(t, res.Output)
+	require.Contains(t, format, "matroska")
+	require.Equal(t, "hevc", v)
+	require.FileExists(t, src)
+
+	// 同一目标再次转码：live.mkv 已存在，改用 live.hevc.mkv，不覆盖
+	before, err := os.ReadFile(res.Output)
+	require.NoError(t, err)
+	res2, err := TranscodeToMkvHevcTo(context.Background(), logger, h.ffmpeg, src, opts, "hevc", outPut)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(srcDir, "hevc", "live.hevc.mkv"), res2.Output)
+	after, err := os.ReadFile(res.Output)
+	require.NoError(t, err)
+	require.Equal(t, before, after, "已有的 live.mkv 不应被覆盖")
+
+	// 绝对目录：保留相对 out_put_path 的子目录结构
+	absOut := filepath.Join(root, "hevc-out")
+	res3, err := TranscodeToMkvHevcTo(context.Background(), logger, h.ffmpeg, src, opts, absOut, outPut)
+	require.NoError(t, err)
+	require.Equal(t, filepath.Join(absOut, "bilibili", "主播A", "live.mkv"), res3.Output)
+	require.FileExists(t, res3.Output)
+
+	// 不留下临时文件
+	for _, d := range []string{filepath.Join(srcDir, "hevc"), filepath.Join(absOut, "bilibili", "主播A")} {
+		entries, _ := os.ReadDir(d)
+		for _, e := range entries {
+			require.False(t, strings.HasPrefix(e.Name(), ".hevc_converting_"), e.Name())
+		}
+	}
+}
+
+func TestNewConvertMkvHevcStage_OutputDirOption(t *testing.T) {
+	st, err := NewConvertMkvHevcStage(pipeline.StageConfig{Options: map[string]any{pipeline.OptionOutputDir: " hevc "}})
+	require.NoError(t, err)
+	require.Equal(t, "hevc", st.(*ConvertMkvHevcStage).outputDir)
+}

@@ -45,6 +45,10 @@ func DecorateConfigNode(node *yaml.Node) {
 		setFieldComment(orfNode, "mkv_hevc_extra_args", "# 额外 ffmpeg 参数（支持引号），追加在输出文件之前，可覆盖默认参数", "")
 		setFieldComment(orfNode, "mkv_hevc_delete_source", "# 转码成功后删除源文件；转码失败时始终保留", "")
 		setFieldComment(orfNode, "mkv_hevc_max_concurrent", "# 同时转码的文件数上限，默认 1", "")
+		setFieldComment(orfNode, "mkv_hevc_output_dir",
+			`# 转码输出目录，默认为空：输出到源文件所在目录
+# 相对路径（如 hevc）：输出到 <源文件目录>/hevc/
+# 绝对路径（如 /hevc）：输出到 /hevc/<源文件目录相对 out_put_path 的路径>/，保留按主播分目录的结构；源文件不在 out_put_path 下时直接输出到 /hevc/`, "")
 	}
 
 	setFieldHeadComment(root, "notify", "# 通知服务配置")

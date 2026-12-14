@@ -169,6 +169,7 @@ on_record_finished:
   mkv_hevc_extra_args: ""          # 额外 ffmpeg 参数，追加在输出文件之前，例如 -pix_fmt yuv420p10le
   mkv_hevc_delete_source: false    # 转码成功后删除源文件，默认 false
   mkv_hevc_max_concurrent: 1       # 同时转码的文件数上限，默认 1
+  mkv_hevc_output_dir: ""          # 输出目录，默认空（与源文件同目录）；相对路径如 hevc；绝对路径如 /hevc
 ```
 
 行为说明：
@@ -176,6 +177,12 @@ on_record_finished:
 * **ffmpeg 路径** 复用全局/平台/直播间的 `ffmpeg_path`，未设置时使用自动下载或系统 PATH 中的 ffmpeg。所选编码器必须被该 ffmpeg 支持，否则转码失败。
 * **异步排队**：转码在后台后处理任务中执行，不会阻塞下一次录制。所有直播间共用一个全局并发上限 `mkv_hevc_max_concurrent`，超出的文件排队等待。
 * **输出文件**：与源文件同目录、同名，扩展名为 `.mkv`。源文件本身已是 `.mkv`（例如开启了弹幕烧录）时输出为 `xxx.hevc.mkv`，绝不覆盖源文件。先写入隐藏的临时文件 `.hevc_converting_xxx.mkv`，成功后再重命名。
+* **输出目录** `mkv_hevc_output_dir`：
+  * 留空（默认）：输出到源文件所在目录。
+  * 相对路径，如 `hevc`：输出到 `<源文件目录>/hevc/`。
+  * 绝对路径，如 `/hevc`：输出到 `/hevc/<源文件目录相对 out_put_path 的路径>/`，保留按主播分目录的结构；源文件不在 `out_put_path` 之下时直接输出到 `/hevc/`。
+  * 目录不存在时自动创建；临时文件也写在目标目录中。若目标文件已存在，改用 `<基名>.hevc.mkv`，不覆盖已有文件。
+  * Docker 中绝对路径指容器内路径，需要把对应宿主机目录挂载进容器（例如 `-v /mnt/hevc:/hevc`）。
 * **失败处理**：转码失败（ffmpeg 报错、编码器不可用等）时清理临时文件、保留原文件，并把 ffmpeg 的 stderr 末尾写入日志；该文件不会被删除，后续阶段（上传等）仍会处理原文件。
 * **分段录制**：一场直播被分成多个文件时，每个已完成的文件各自转码为同名 `.mkv`；某个分段失败不影响其他分段。
 * **与其他阶段的顺序**：位于 `convert_to_mp4`、`burn_subtitles` 之后，`save_cover`、云上传、自定义命令之前，只转码处理链末端的文件，不会对同一场直播中间产物（如先转成 mp4 的 flv）重复转码。

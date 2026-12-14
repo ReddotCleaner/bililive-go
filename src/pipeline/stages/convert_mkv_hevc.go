@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bililive-go/bililive-go/src/configs"
 	"github.com/bililive-go/bililive-go/src/pipeline"
 	"github.com/bililive-go/bililive-go/src/pkg/livelogger"
 	"github.com/bililive-go/bililive-go/src/pkg/utils"
@@ -117,6 +118,7 @@ type ConvertMkvHevcStage struct {
 	opts          HevcOptions
 	deleteSource  bool
 	maxConcurrent int
+	outputDir     string
 	commands      []string
 	logs          string
 }
@@ -138,6 +140,7 @@ func NewConvertMkvHevcStage(config pipeline.StageConfig) (pipeline.Stage, error)
 		opts:          opts,
 		deleteSource:  config.GetBoolOption(pipeline.OptionDeleteSource, false),
 		maxConcurrent: getIntOption(config, pipeline.OptionMaxConcurrent, 1),
+		outputDir:     strings.TrimSpace(config.GetStringOption(pipeline.OptionOutputDir, "")),
 	}, nil
 }
 
@@ -197,7 +200,7 @@ func (s *ConvertMkvHevcStage) Execute(ctx *pipeline.PipelineContext, input []pip
 			s.logs += fmt.Sprintf("等待转码槽位被中断: %s\n", acquireErr.Error())
 			return nil, acquireErr
 		}
-		result, convErr := TranscodeToMkvHevc(ctx.Ctx, log, ffmpegPath, file.Path, s.opts)
+		result, convErr := TranscodeToMkvHevcTo(ctx.Ctx, log, ffmpegPath, file.Path, s.opts, s.outputDir, currentOutPutPath())
 		hevcLimiter.release()
 		if result.Command != "" {
 			s.commands = append(s.commands, result.Command)
@@ -255,8 +258,22 @@ type HevcResult struct {
 // 先写入隐藏的临时文件，成功后再原子重命名为最终文件；失败时清理临时文件，源文件保持不变。
 // 源文件视频已经是 HEVC 且未指定额外参数时，直接复制视频流（仅换封装），避免二次有损编码。
 func TranscodeToMkvHevc(ctx context.Context, log hevcLogger, ffmpegPath, src string, opts HevcOptions) (HevcResult, error) {
+	return TranscodeToMkvHevcTo(ctx, log, ffmpegPath, src, opts, "", "")
+}
+
+// currentOutPutPath 返回全局配置中的 out_put_path，用于绝对输出目录时保留子目录结构。
+func currentOutPutPath() string {
+	if cfg := configs.GetCurrentConfig(); cfg != nil {
+		return cfg.OutPutPath
+	}
+	return ""
+}
+
+// TranscodeToMkvHevcTo 与 TranscodeToMkvHevc 相同，但可指定输出目录 outputDir（见 utils.HevcMkvOutputDir）。
+// outputDir 为空时输出到源文件所在目录。
+func TranscodeToMkvHevcTo(ctx context.Context, log hevcLogger, ffmpegPath, src string, opts HevcOptions, outputDir, outPutPath string) (HevcResult, error) {
 	opts = opts.normalized()
-	outputPath := utils.HevcMkvPath(src)
+	outputPath := utils.HevcMkvOutputPath(src, outputDir, outPutPath)
 	if sameFile(src, outputPath) {
 		return HevcResult{}, fmt.Errorf("output path %s would overwrite the source", outputPath)
 	}
@@ -268,6 +285,10 @@ func TranscodeToMkvHevc(ctx context.Context, log hevcLogger, ffmpegPath, src str
 	}
 	copyVideo := srcIsHevc && len(opts.ExtraArgs) == 0
 
+	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
+		return HevcResult{}, fmt.Errorf("failed to create output directory %s: %w", filepath.Dir(outputPath), err)
+	}
+	// 临时文件与最终文件在同一目录，保证重命名不跨文件系统。
 	tempFile := utils.HevcMkvTempPath(outputPath)
 	args := BuildHevcFFmpegArgs(src, tempFile, opts, copyVideo)
 	result := HevcResult{Command: ffmpegPath + " " + strings.Join(args, " ")}

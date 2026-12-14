@@ -48,6 +48,8 @@ const (
 	OptionExtraArgs = "extra_args"
 	// OptionMaxConcurrent 同时进行的转码数量上限（convert_mkv_hevc）
 	OptionMaxConcurrent = "max_concurrent"
+	// OptionOutputDir 转码输出目录（convert_mkv_hevc，空表示与源文件同目录）
+	OptionOutputDir = "output_dir"
 	// OptionBurnDeleteAss 烧录后是否删除 ASS 文件
 	OptionBurnDeleteAss = "burn_delete_ass"
 	// OptionBurnDeleteSource 烧录后是否删除源视频文件
@@ -80,6 +82,7 @@ type OnRecordFinishedPipeline struct {
 	MkvHevcExtraArgs     string `yaml:"mkv_hevc_extra_args,omitempty" json:"mkv_hevc_extra_args,omitempty"`
 	MkvHevcDeleteSource  bool   `yaml:"mkv_hevc_delete_source,omitempty" json:"mkv_hevc_delete_source,omitempty"`
 	MkvHevcMaxConcurrent int    `yaml:"mkv_hevc_max_concurrent,omitempty" json:"mkv_hevc_max_concurrent,omitempty"`
+	MkvHevcOutputDir     string `yaml:"mkv_hevc_output_dir,omitempty" json:"mkv_hevc_output_dir,omitempty"`
 
 	// 新格式字段
 	Pipeline *PipelineConfig `yaml:"pipeline,omitempty" json:"pipeline,omitempty"`
@@ -157,6 +160,7 @@ func ConvertLegacyConfig(legacy *configs.OnRecordFinished) *PipelineConfig {
 				OptionExtraArgs:     legacy.MkvHevcExtraArgs,
 				OptionDeleteSource:  legacy.MkvHevcDeleteSource,
 				OptionMaxConcurrent: legacy.MkvHevcMaxConcurrent,
+				OptionOutputDir:     legacy.MkvHevcOutputDir,
 			},
 		})
 	}

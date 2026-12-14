@@ -475,6 +475,7 @@ type OnRecordFinished struct {
 	MkvHevcExtraArgs     string `yaml:"mkv_hevc_extra_args" json:"mkv_hevc_extra_args"`         // 额外 ffmpeg 参数，追加在输出文件之前
 	MkvHevcDeleteSource  bool   `yaml:"mkv_hevc_delete_source" json:"mkv_hevc_delete_source"`   // 转码成功后删除源文件，默认 false
 	MkvHevcMaxConcurrent int    `yaml:"mkv_hevc_max_concurrent" json:"mkv_hevc_max_concurrent"` // 同时转码的文件数上限，默认 1
+	MkvHevcOutputDir     string `yaml:"mkv_hevc_output_dir" json:"mkv_hevc_output_dir"`         // 输出目录：空=与源文件同目录；相对路径=源文件目录下的子目录；绝对路径=该目录下保留相对 out_put_path 的子目录结构
 }
 
 type Log struct {
@@ -1187,6 +1188,7 @@ var defaultConfig = Config{
 		MkvHevcExtraArgs:     "",
 		MkvHevcDeleteSource:  false,
 		MkvHevcMaxConcurrent: 1,
+		MkvHevcOutputDir:     "",
 	},
 	TimeoutInUs: 60000000,
 	Danmaku:     defaultDanmakuConfig,

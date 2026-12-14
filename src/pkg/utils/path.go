@@ -199,3 +199,63 @@ func windowsUTF16RuneLength(r rune) int {
 	}
 	return runeLength
 }
+
+// HevcMkvOutputDir 返回 MKV/H.265 转码输出文件所在的目录。
+//   - outputDir 为空：源文件所在目录（原有行为）。
+//   - outputDir 为相对路径（如 "hevc"）：<源文件目录>/<outputDir>。
+//   - outputDir 为绝对路径（如 "/hevc"）：<outputDir>/<源文件目录相对 outPutPath 的路径>，
+//     从而保留按主播分子目录的结构；源文件不在 outPutPath 之下（或 Rel 失败、结果以 ".." 开头）时，
+//     直接使用 <outputDir>。
+func HevcMkvOutputDir(source, outputDir, outPutPath string) string {
+	sourceDir := filepath.Dir(source)
+	outputDir = strings.TrimSpace(outputDir)
+	if outputDir == "" {
+		return sourceDir
+	}
+	if !filepath.IsAbs(outputDir) {
+		return filepath.Join(sourceDir, outputDir)
+	}
+	outputDir = filepath.Clean(outputDir)
+	if strings.TrimSpace(outPutPath) == "" {
+		return outputDir
+	}
+	absRoot, err := filepath.Abs(outPutPath)
+	if err != nil {
+		return outputDir
+	}
+	absSourceDir, err := filepath.Abs(sourceDir)
+	if err != nil {
+		return outputDir
+	}
+	rel, err := filepath.Rel(absRoot, absSourceDir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return outputDir
+	}
+	if rel == "." {
+		return outputDir
+	}
+	return filepath.Join(outputDir, rel)
+}
+
+// HevcMkvOutputPath 返回 MKV/H.265 转码的最终输出路径（不创建目录）。
+// 命名规则与 HevcMkvPath 相同；若目标文件已存在（且不是源文件本身），则改用 <基名>.hevc.mkv，避免覆盖已有文件。
+func HevcMkvOutputPath(source, outputDir, outPutPath string) string {
+	dir := HevcMkvOutputDir(source, outputDir, outPutPath)
+	target := filepath.Join(dir, filepath.Base(HevcMkvPath(source)))
+	if _, err := os.Stat(target); err == nil && !sameCleanPath(target, source) {
+		alt := filepath.Join(dir, filepath.Base(RecordingBase(source))+".hevc.mkv")
+		if !sameCleanPath(alt, source) {
+			target = alt
+		}
+	}
+	return target
+}
+
+func sameCleanPath(a, b string) bool {
+	aa, errA := filepath.Abs(a)
+	bb, errB := filepath.Abs(b)
+	if errA != nil || errB != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return aa == bb
+}

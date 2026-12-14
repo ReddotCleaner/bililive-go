@@ -2234,6 +2234,9 @@ func applyConfigUpdates(c *configs.Config, updates map[string]interface{}) error
 		if v, ok := orf["mkv_hevc_max_concurrent"].(float64); ok && v >= 1 {
 			c.OnRecordFinished.MkvHevcMaxConcurrent = int(v)
 		}
+		if v, ok := orf["mkv_hevc_output_dir"].(string); ok {
+			c.OnRecordFinished.MkvHevcOutputDir = strings.TrimSpace(v)
+		}
 		// 处理云上传配置
 		if cloudUpload, ok := orf["cloud_upload"].(map[string]interface{}); ok {
 			if enable, ok := cloudUpload["enable"].(bool); ok {
