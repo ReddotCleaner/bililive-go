@@ -102,6 +102,9 @@ type PipelineContext struct {
 	// 用于在所有阶段执行完毕后，为被后续阶段替换的文件重新标记 Metadata["uploaded"]
 	// （如 fix_flv 替换 .flv 后，新 FileInfo 丢失上传标记）
 	UploadedPaths map[string]bool
+
+	// SegmentCollector 收集同场分段用于合并转码（由 Manager 注入；为 nil 时 hevc_merge_collect 阶段报错）
+	SegmentCollector SegmentCollector
 }
 
 // Stage 管道阶段接口

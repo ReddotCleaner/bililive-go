@@ -509,6 +509,10 @@ func main() {
 	// 先初始化 manager（不启动），因为 server 依赖它们
 	lm := listeners.NewManager(ctx)
 	rm := recorders.NewManager(ctx)
+	// 同场分段合并：直播间仍在录制时继续等待，不提前合并
+	pipelineManager.SetRoomActiveChecker(func(liveID types.LiveID) bool {
+		return rm.HasRecorder(ctx, liveID)
+	})
 
 	// 尽早启动 HTTP 服务器，让用户可以快速访问 Web 界面
 	// 即使 live rooms 还在初始化，用户也能看到页面

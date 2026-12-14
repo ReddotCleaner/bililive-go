@@ -45,6 +45,10 @@ func DecorateConfigNode(node *yaml.Node) {
 		setFieldComment(orfNode, "mkv_hevc_extra_args", "# 额外 ffmpeg 参数（支持引号），追加在输出文件之前，可覆盖默认参数", "")
 		setFieldComment(orfNode, "mkv_hevc_delete_source", "# 转码成功后删除源文件；转码失败时始终保留", "")
 		setFieldComment(orfNode, "mkv_hevc_max_concurrent", "# 同时转码的文件数上限，默认 1", "")
+		setFieldComment(orfNode, "mkv_hevc_merge_segments",
+			`# 合并同场分段：同一直播间相邻分段的间隔（上一段结束到下一段开始）小于 mkv_hevc_merge_gap 时视为同一场直播，
+# 最后一段结束并静默 mkv_hevc_merge_gap 后，按时间顺序拼接并只转码一次，输出以第一段命名；合并失败时逐个转码，不丢文件`, "")
+		setFieldComment(orfNode, "mkv_hevc_merge_gap", "# 合并间隔，Go duration 格式，如 10m、90s、1h，默认 10m", "")
 		setFieldComment(orfNode, "mkv_hevc_output_dir",
 			`# 转码输出目录，默认为空：输出到源文件所在目录
 # 相对路径（如 hevc）：输出到 <源文件目录>/hevc/

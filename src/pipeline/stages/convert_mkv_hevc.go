@@ -119,6 +119,7 @@ type ConvertMkvHevcStage struct {
 	deleteSource  bool
 	maxConcurrent int
 	outputDir     string
+	merge         bool // merge_mkv_hevc：把输入的多个分段合并为一个文件后转码
 	commands      []string
 	logs          string
 }
@@ -144,7 +145,20 @@ func NewConvertMkvHevcStage(config pipeline.StageConfig) (pipeline.Stage, error)
 	}, nil
 }
 
+// NewMergeMkvHevcStage 创建同场分段合并转码阶段：输入的多个分段按顺序拼接后只转码一次，失败时逐个转码。
+func NewMergeMkvHevcStage(config pipeline.StageConfig) (pipeline.Stage, error) {
+	st, err := NewConvertMkvHevcStage(config)
+	if err != nil {
+		return nil, err
+	}
+	st.(*ConvertMkvHevcStage).merge = true
+	return st, nil
+}
+
 func (s *ConvertMkvHevcStage) Name() string {
+	if s.merge {
+		return pipeline.StageNameMergeMkvHevc
+	}
 	return pipeline.StageNameConvertMkvHevc
 }
 
@@ -178,6 +192,81 @@ func (s *ConvertMkvHevcStage) Execute(ctx *pipeline.PipelineContext, input []pip
 		return nil, err
 	}
 
+	if s.merge {
+		if candidates := hevcCandidates(input); len(candidates) >= 2 {
+			return s.executeMerge(ctx, log, ffmpegPath, input, candidates)
+		}
+	}
+	return s.executeEach(ctx, log, ffmpegPath, input)
+}
+
+// hevcCandidates 返回需要转码的“最终”视频文件：非删除标记、未被其他视频引用为 SourcePath、且仍存在于磁盘。
+func hevcCandidates(input []pipeline.FileInfo) []pipeline.FileInfo {
+	superseded := make(map[string]bool)
+	for _, f := range input {
+		if f.Type == pipeline.FileTypeVideo && f.SourcePath != "" {
+			superseded[f.SourcePath] = true
+		}
+	}
+	var out []pipeline.FileInfo
+	for _, f := range input {
+		if f.Type != pipeline.FileTypeVideo || f.Deletable || superseded[f.Path] {
+			continue
+		}
+		if _, err := os.Stat(f.Path); err != nil {
+			continue
+		}
+		out = append(out, f)
+	}
+	return out
+}
+
+// executeMerge 把多个分段合并转码为一个文件；任何失败都退回逐个转码，源文件始终保留到成功之后。
+func (s *ConvertMkvHevcStage) executeMerge(ctx *pipeline.PipelineContext, log hevcLogger, ffmpegPath string, input, candidates []pipeline.FileInfo) ([]pipeline.FileInfo, error) {
+	paths := make([]string, len(candidates))
+	for i, f := range candidates {
+		paths[i] = f.Path
+	}
+	if acquireErr := hevcLimiter.acquire(ctx.Ctx, s.maxConcurrent); acquireErr != nil {
+		s.logs += fmt.Sprintf("等待转码槽位被中断: %s\n", acquireErr.Error())
+		return nil, acquireErr
+	}
+	result, mergeErr := MergeToMkvHevc(ctx.Ctx, log, ffmpegPath, paths, s.opts, s.outputDir, currentOutPutPath())
+	hevcLimiter.release()
+	if result.Command != "" {
+		s.commands = append(s.commands, result.Command)
+	}
+	if mergeErr != nil {
+		if ctx.Ctx.Err() != nil {
+			s.logs += "合并转码被取消\n"
+			return nil, ctx.Ctx.Err()
+		}
+		s.logs += fmt.Sprintf("合并 %d 个分段失败，改为逐个转码: %s\n", len(paths), mergeErr.Error())
+		log.Warnf("MKV/H.265 合并 %d 个分段失败，改为逐个转码: %v", len(paths), mergeErr)
+		return s.executeEach(ctx, log, ffmpegPath, input)
+	}
+
+	merged := pipeline.NewVideoFileInfo(result.Output)
+	merged.SourcePath = paths[0]
+	isCandidate := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		isCandidate[p] = true
+	}
+	output := []pipeline.FileInfo{merged}
+	for _, f := range input {
+		if isCandidate[f.Path] && s.deleteSource && !strings.EqualFold(f.Path, result.Output) {
+			f.Deletable = true
+			s.logs += fmt.Sprintf("已标记原始分段待删除: %s\n", f.Path)
+		}
+		output = append(output, f)
+	}
+	s.logs += fmt.Sprintf("合并转码完成: %d 个分段 -> %s\n", len(paths), filepath.Base(result.Output))
+	log.Infof("MKV/H.265 合并转码完成: %d 个分段 -> %s", len(paths), result.Output)
+	return output, nil
+}
+
+// executeEach 逐个转码每个最终视频文件。
+func (s *ConvertMkvHevcStage) executeEach(ctx *pipeline.PipelineContext, log hevcLogger, ffmpegPath string, input []pipeline.FileInfo) ([]pipeline.FileInfo, error) {
 	superseded := make(map[string]bool)
 	for _, f := range input {
 		if f.Type == pipeline.FileTypeVideo && f.SourcePath != "" {

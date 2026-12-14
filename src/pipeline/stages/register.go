@@ -13,6 +13,8 @@ func RegisterBuiltinStages(executor *pipeline.Executor) {
 
 	// MKV/H.265 转码
 	executor.RegisterStage(pipeline.StageNameConvertMkvHevc, NewConvertMkvHevcStage)
+	executor.RegisterStage(pipeline.StageNameHevcMergeCollect, NewHevcMergeCollectStage)
+	executor.RegisterStage(pipeline.StageNameMergeMkvHevc, NewMergeMkvHevcStage)
 
 	// 弹幕字幕烧录
 	executor.RegisterStage(pipeline.StageNameBurnSubtitles, NewBurnSubtitlesStage)
@@ -43,6 +45,8 @@ func RegisterBuiltinStagesToManager(manager *pipeline.Manager) {
 
 	// MKV/H.265 转码
 	manager.RegisterStage(pipeline.StageNameConvertMkvHevc, NewConvertMkvHevcStage)
+	manager.RegisterStage(pipeline.StageNameHevcMergeCollect, NewHevcMergeCollectStage)
+	manager.RegisterStage(pipeline.StageNameMergeMkvHevc, NewMergeMkvHevcStage)
 
 	// 弹幕字幕烧录
 	manager.RegisterStage(pipeline.StageNameBurnSubtitles, NewBurnSubtitlesStage)

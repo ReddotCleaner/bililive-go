@@ -14,6 +14,10 @@ const (
 	StageNameBurnSubtitles = "burn_subtitles"
 	// StageNameConvertMkvHevc 将录制文件转码为 MKV 容器 + H.265 视频
 	StageNameConvertMkvHevc = "convert_mkv_hevc"
+	// StageNameHevcMergeCollect 开启同场分段合并时代替 convert_mkv_hevc：把分段登记到待合并组，合并任务稍后统一转码
+	StageNameHevcMergeCollect = "hevc_merge_collect"
+	// StageNameMergeMkvHevc 把同一场直播的多个分段合并并转码为一个 MKV/H.265（失败时逐个转码）
+	StageNameMergeMkvHevc = "merge_mkv_hevc"
 )
 
 // 阶段选项键常量
@@ -50,6 +54,10 @@ const (
 	OptionMaxConcurrent = "max_concurrent"
 	// OptionOutputDir 转码输出目录（convert_mkv_hevc，空表示与源文件同目录）
 	OptionOutputDir = "output_dir"
+	// OptionMergeGap 同场分段合并间隔（hevc_merge_collect，如 "10m"）
+	OptionMergeGap = "merge_gap"
+	// OptionTailStages 合并任务在 merge_mkv_hevc 之后执行的阶段（hevc_merge_collect）
+	OptionTailStages = "tail_stages"
 	// OptionBurnDeleteAss 烧录后是否删除 ASS 文件
 	OptionBurnDeleteAss = "burn_delete_ass"
 	// OptionBurnDeleteSource 烧录后是否删除源视频文件
@@ -82,6 +90,8 @@ type OnRecordFinishedPipeline struct {
 	MkvHevcExtraArgs     string `yaml:"mkv_hevc_extra_args,omitempty" json:"mkv_hevc_extra_args,omitempty"`
 	MkvHevcDeleteSource  bool   `yaml:"mkv_hevc_delete_source,omitempty" json:"mkv_hevc_delete_source,omitempty"`
 	MkvHevcMaxConcurrent int    `yaml:"mkv_hevc_max_concurrent,omitempty" json:"mkv_hevc_max_concurrent,omitempty"`
+	MkvHevcMergeSegments bool   `yaml:"mkv_hevc_merge_segments,omitempty" json:"mkv_hevc_merge_segments,omitempty"`
+	MkvHevcMergeGap      string `yaml:"mkv_hevc_merge_gap,omitempty" json:"mkv_hevc_merge_gap,omitempty"`
 	MkvHevcOutputDir     string `yaml:"mkv_hevc_output_dir,omitempty" json:"mkv_hevc_output_dir,omitempty"`
 
 	// 新格式字段
@@ -149,20 +159,26 @@ func ConvertLegacyConfig(legacy *configs.OnRecordFinished) *PipelineConfig {
 	}
 
 	// MKV/H.265 转码（在 MP4 转换和字幕烧录之后，封面提取之前）
+	// 开启同场分段合并时，分段任务在 hevc_merge_collect 处结束，其后的阶段由合并任务执行。
+	mergeCollectIndex := -1
 	if legacy.ConvertToMkvHevc {
-		stages = append(stages, StageConfig{
-			Name: StageNameConvertMkvHevc,
-			Options: map[string]any{
-				OptionCodec:         legacy.MkvHevcCodec,
-				OptionCrf:           legacy.MkvHevcCrf,
-				OptionPreset:        legacy.MkvHevcPreset,
-				OptionAudioCodec:    legacy.MkvHevcAudioCodec,
-				OptionExtraArgs:     legacy.MkvHevcExtraArgs,
-				OptionDeleteSource:  legacy.MkvHevcDeleteSource,
-				OptionMaxConcurrent: legacy.MkvHevcMaxConcurrent,
-				OptionOutputDir:     legacy.MkvHevcOutputDir,
-			},
-		})
+		hevcOptions := map[string]any{
+			OptionCodec:         legacy.MkvHevcCodec,
+			OptionCrf:           legacy.MkvHevcCrf,
+			OptionPreset:        legacy.MkvHevcPreset,
+			OptionAudioCodec:    legacy.MkvHevcAudioCodec,
+			OptionExtraArgs:     legacy.MkvHevcExtraArgs,
+			OptionDeleteSource:  legacy.MkvHevcDeleteSource,
+			OptionMaxConcurrent: legacy.MkvHevcMaxConcurrent,
+			OptionOutputDir:     legacy.MkvHevcOutputDir,
+		}
+		if legacy.MkvHevcMergeSegments {
+			hevcOptions[OptionMergeGap] = ParseMergeGap(legacy.MkvHevcMergeGap).String()
+			mergeCollectIndex = len(stages)
+			stages = append(stages, StageConfig{Name: StageNameHevcMergeCollect, Options: hevcOptions})
+		} else {
+			stages = append(stages, StageConfig{Name: StageNameConvertMkvHevc, Options: hevcOptions})
+		}
 	}
 
 	// 封面提取
@@ -185,6 +201,12 @@ func ConvertLegacyConfig(legacy *configs.OnRecordFinished) *PipelineConfig {
 				OptionCommand: legacy.CustomCommandline,
 			},
 		})
+	}
+
+	if mergeCollectIndex >= 0 {
+		tail := append([]StageConfig{}, stages[mergeCollectIndex+1:]...)
+		stages = stages[:mergeCollectIndex+1]
+		stages[mergeCollectIndex].Options[OptionTailStages] = tail
 	}
 
 	return &PipelineConfig{Stages: stages}

@@ -475,6 +475,8 @@ type OnRecordFinished struct {
 	MkvHevcExtraArgs     string `yaml:"mkv_hevc_extra_args" json:"mkv_hevc_extra_args"`         // 额外 ffmpeg 参数，追加在输出文件之前
 	MkvHevcDeleteSource  bool   `yaml:"mkv_hevc_delete_source" json:"mkv_hevc_delete_source"`   // 转码成功后删除源文件，默认 false
 	MkvHevcMaxConcurrent int    `yaml:"mkv_hevc_max_concurrent" json:"mkv_hevc_max_concurrent"` // 同时转码的文件数上限，默认 1
+	MkvHevcMergeSegments bool   `yaml:"mkv_hevc_merge_segments" json:"mkv_hevc_merge_segments"` // 合并同一场直播被切成的多个分段后再转码，默认关闭
+	MkvHevcMergeGap      string `yaml:"mkv_hevc_merge_gap" json:"mkv_hevc_merge_gap"`           // 分段间隔小于该值视为同一场直播（Go duration，如 10m），默认 10m
 	MkvHevcOutputDir     string `yaml:"mkv_hevc_output_dir" json:"mkv_hevc_output_dir"`         // 输出目录：空=与源文件同目录；相对路径=源文件目录下的子目录；绝对路径=该目录下保留相对 out_put_path 的子目录结构
 }
 
@@ -1189,6 +1191,8 @@ var defaultConfig = Config{
 		MkvHevcDeleteSource:  false,
 		MkvHevcMaxConcurrent: 1,
 		MkvHevcOutputDir:     "",
+		MkvHevcMergeSegments: false,
+		MkvHevcMergeGap:      "10m",
 	},
 	TimeoutInUs: 60000000,
 	Danmaku:     defaultDanmakuConfig,

@@ -302,6 +302,8 @@ class PipelineTaskList extends Component<object, PipelineTaskListState> {
       'custom_command': '自定义命令',
       'burn_subtitles': '烧录字幕',
       'convert_mkv_hevc': '转码MKV(H.265)',
+      'hevc_merge_collect': '等待合并分段',
+      'merge_mkv_hevc': '合并转码MKV(H.265)',
     };
     return labels[stageName] || stageName;
   };

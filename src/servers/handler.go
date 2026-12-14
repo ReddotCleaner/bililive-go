@@ -2234,6 +2234,19 @@ func applyConfigUpdates(c *configs.Config, updates map[string]interface{}) error
 		if v, ok := orf["mkv_hevc_max_concurrent"].(float64); ok && v >= 1 {
 			c.OnRecordFinished.MkvHevcMaxConcurrent = int(v)
 		}
+		if v, ok := orf["mkv_hevc_merge_segments"].(bool); ok {
+			c.OnRecordFinished.MkvHevcMergeSegments = v
+		}
+		if v, ok := orf["mkv_hevc_merge_gap"].(string); ok {
+			v = strings.TrimSpace(v)
+			if v == "" {
+				v = "10m"
+			}
+			if d, err := time.ParseDuration(v); err != nil || d <= 0 {
+				return fmt.Errorf("合并间隔格式无效: %q（示例：10m、90s、1h）", v)
+			}
+			c.OnRecordFinished.MkvHevcMergeGap = v
+		}
 		if v, ok := orf["mkv_hevc_output_dir"].(string); ok {
 			c.OnRecordFinished.MkvHevcOutputDir = strings.TrimSpace(v)
 		}

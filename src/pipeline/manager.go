@@ -36,6 +36,11 @@ type Manager struct {
 	wg            sync.WaitGroup
 	eventDispatch events.Dispatcher
 	ticker        *time.Ticker
+
+	// merger 收集同场分段并在合并间隔到期后入队合并任务
+	merger *SegmentMerger
+	// roomActive 判断直播间当前是否在录制（由启动代码注入，未设置时视为未录制）
+	roomActive func(liveID types.LiveID) bool
 }
 
 // ManagerConfig 管理器配置
@@ -76,8 +81,62 @@ func NewManager(ctx context.Context, store Store, config *ManagerConfig, dispatc
 		taskCallbacks: make(map[int64]func(*PipelineTask)),
 		eventDispatch: dispatcher,
 	}
+	m.merger = newSegmentMerger(metadataMergePersister{}, time.Now, m.isRoomBusyForMerge, func(task *PipelineTask) error {
+		return m.EnqueueTask(task, nil)
+	})
 
 	return m
+}
+
+// SetRoomActiveChecker 设置判断直播间是否正在录制的函数，用于同场分段合并时等待录制结束。
+func (m *Manager) SetRoomActiveChecker(fn func(liveID types.LiveID) bool) {
+	m.mu.Lock()
+	m.roomActive = fn
+	m.mu.Unlock()
+}
+
+// isRoomBusyForMerge 直播间正在录制，或仍有包含 hevc_merge_collect 的分段任务未完成时返回 true。
+func (m *Manager) isRoomBusyForMerge(liveID types.LiveID) bool {
+	m.mu.RLock()
+	active := m.roomActive
+	m.mu.RUnlock()
+	if active != nil && active(liveID) {
+		return true
+	}
+	for _, status := range []PipelineStatus{PipelineStatusPending, PipelineStatusRunning} {
+		st := status
+		tasks, err := m.store.ListTasks(m.ctx, TaskFilter{Status: &st})
+		if err != nil {
+			logrus.WithError(err).Warn("hevc merge: 查询未完成任务失败，暂缓合并")
+			return true
+		}
+		for _, t := range tasks {
+			if t.RecordInfo.LiveID == liveID && hasStage(t.PipelineConfig, StageNameHevcMergeCollect) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// SegmentMerger 返回同场分段合并器。
+func (m *Manager) SegmentMerger() *SegmentMerger {
+	return m.merger
+}
+
+// mergeLoop 定期检查待合并分段组。
+func (m *Manager) mergeLoop() {
+	defer m.wg.Done()
+	ticker := time.NewTicker(MergeTickInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-m.ctx.Done():
+			return
+		case <-ticker.C:
+			m.merger.Tick()
+		}
+	}
 }
 
 // RegisterStage 注册阶段工厂
@@ -96,6 +155,12 @@ func (m *Manager) Start(ctx context.Context) error {
 	m.ticker = time.NewTicker(m.config.PollInterval)
 	m.wg.Add(1)
 	bilisentry.Go(func() { m.pollLoop() })
+
+	// 恢复待合并分段组：已过期的立即入队合并，其余继续等待
+	m.merger.load()
+	m.merger.processStartup()
+	m.wg.Add(1)
+	bilisentry.Go(func() { m.mergeLoop() })
 
 	logrus.Info("pipeline manager started")
 	return nil
@@ -216,7 +281,8 @@ func (m *Manager) executeTask(ctx context.Context, task *PipelineTask) {
 			"host":     task.RecordInfo.HostName,
 			"room":     task.RecordInfo.RoomName,
 		}),
-		WorkDir: "", // 后续可以从配置获取
+		WorkDir:          "", // 后续可以从配置获取
+		SegmentCollector: m.merger,
 	}
 
 	// 执行管道（从 startStage 开始，支持从指定阶段重试）

@@ -106,6 +106,8 @@ interface EffectiveConfig {
     mkv_hevc_delete_source: boolean;
     mkv_hevc_max_concurrent: number;
     mkv_hevc_output_dir: string;
+    mkv_hevc_merge_segments: boolean;
+    mkv_hevc_merge_gap: string;
   };
   openlist: {
     port: number;
@@ -759,6 +761,16 @@ const GlobalSettings: React.FC<{
           <ConfigField label="输出目录" description="H.265 转码结果的保存目录。留空：与源文件同一目录；相对路径（如 hevc）：源文件所在目录下的 hevc 子目录；绝对路径（如 /hevc）：保存到 /hevc 下，并保留源文件目录相对录制输出路径 out_put_path 的子目录结构（如按主播分目录），若源文件不在 out_put_path 下则直接保存到 /hevc。目录不存在时自动创建">
             <Form.Item name={['on_record_finished', 'mkv_hevc_output_dir']} noStyle>
               <Input placeholder="留空则与源文件同目录，如 hevc 或 /hevc" style={{ width: 360 }} />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="合并同场分段" description="主播网络不稳定导致同一场直播被切成多个文件时，先不转码，等这场直播结束后把各分段（经过 FLV 修复、转 MP4、烧录字幕之后的文件）按时间顺序拼接，只转码一次，输出一个以第一个分段命名的 MKV。分段编码/分辨率不一致或合并失败时自动改为逐个转码，不会丢文件。开启后封面、上传、自定义命令改为在合并完成后对合并结果执行">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_merge_segments']} valuePropName="checked" noStyle>
+              <Switch />
+            </Form.Item>
+          </ConfigField>
+          <ConfigField label="合并间隔" description="同一直播间相邻两段的间隔小于该值视为同一场。最后一段结束后，直播间停止录制且持续该时长没有新分段才开始合并；直播间仍在录制时会一直等待。格式如 10m、90s、1h，默认 10m。待合并分段会保存到数据库，重启后继续">
+            <Form.Item name={['on_record_finished', 'mkv_hevc_merge_gap']} noStyle>
+              <Input placeholder="10m" style={{ width: 120 }} />
             </Form.Item>
           </ConfigField>
           <ConfigField label="H.265 转码后删除源文件" description="转码成功后标记源文件待删除，全部处理阶段完成后才真正删除；转码失败时始终保留源文件">

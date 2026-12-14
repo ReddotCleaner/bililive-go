@@ -66,6 +66,11 @@ on_record_finished:
   mkv_hevc_delete_source: false
   # 同时转码的文件数上限，默认 1
   mkv_hevc_max_concurrent: 1
+  # 合并同场分段：同一直播间相邻分段的间隔（上一段结束到下一段开始）小于 mkv_hevc_merge_gap 时视为同一场直播，
+  # 最后一段结束并静默 mkv_hevc_merge_gap 后，按时间顺序拼接并只转码一次，输出以第一段命名；合并失败时逐个转码，不丢文件
+  mkv_hevc_merge_segments: false
+  # 合并间隔，Go duration 格式，如 10m、90s、1h，默认 10m
+  mkv_hevc_merge_gap: 10m
   # 转码输出目录，默认为空：输出到源文件所在目录
   # 相对路径（如 hevc）：输出到 <源文件目录>/hevc/
   # 绝对路径（如 /hevc）：输出到 /hevc/<源文件目录相对 out_put_path 的路径>/，保留按主播分目录的结构；源文件不在 out_put_path 下时直接输出到 /hevc/
