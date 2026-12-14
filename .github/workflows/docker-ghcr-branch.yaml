@@ -25,6 +25,8 @@ permissions:
 jobs:
   build-bins:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,12 +43,25 @@ jobs:
           cache-dependency-path: 'src/webapp/yarn.lock'
       - name: Build Web Page
         run: make build-web
+      # 版本号必须是合法 semver，且大于上游已发布的所有版本（含预发布，目前最新为 v0.9.0-rc.3）。
+      # 否则 launcher 会因为版本不是 semver / 低于 launcher-state.json 中的 ActiveVersion
+      # 而进入 launcher 模式，转而运行之前自动下载的旧上游版本（旧版 Web UI）。
+      # v1.0.0-rc.mkv-h265.N：主版本 1 > 0.x；预发布段 "rc" 之后的非数字段 "mkv-h265"
+      # 大于 "rc.N" 中的数字段 N，因此也大于 v1.0.0-rc.N；末尾运行号使后续构建版本递增。
+      - name: Compute semver version
+        id: version
+        run: |
+          VERSION="v1.0.0-rc.mkv-h265.${GITHUB_RUN_NUMBER}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "构建版本: $VERSION"
       - name: Build linux binaries (amd64, arm64, arm)
         run: |
           for arch in amd64 arm64 arm; do
-            make PLATFORM=linux ARCH=$arch bililive
+            make PLATFORM=linux ARCH=$arch VERSION="$VERSION" bililive
           done
           ls -la bin/
+          ./bin/bililive-linux-amd64 --version; echo
       - uses: actions/upload-artifact@v4
         with:
           name: bililive-bins
@@ -117,7 +132,7 @@ jobs:
           retention-days: 1
 
   merge:
-    needs: docker
+    needs: [docker, build-bins]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -138,6 +153,7 @@ jobs:
           IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
           BRANCH_TAG="$(echo "${GITHUB_REF_NAME}" | tr '/' '-')"
           SHA_TAG="sha-${GITHUB_SHA::7}"
+          VERSION_TAG="${{ needs.build-bins.outputs.version }}"
           ARGS=()
           for dgst in *; do
             if echo "$dgst" | grep -qE '^[0-9a-f]{64}$'; then
@@ -147,7 +163,7 @@ jobs:
           if [ "${#ARGS[@]}" -eq 0 ]; then
             echo "::error::no digests found"; exit 1
           fi
-          for tag in "$BRANCH_TAG" "$SHA_TAG"; do
+          for tag in "$BRANCH_TAG" "$SHA_TAG" "$VERSION_TAG"; do
             docker buildx imagetools create -t "${IMAGE}:${tag}" "${ARGS[@]}"
           done
           docker buildx imagetools inspect "${IMAGE}:${BRANCH_TAG}"
