@@ -245,6 +245,8 @@ type StageResult struct {
 	Commands     []string    `json:"commands,omitempty"` // 执行的命令
 	Logs         string      `json:"logs,omitempty"`     // 执行日志
 	ErrorMessage string      `json:"error_message,omitempty"`
+	SourceBytes  *int64      `json:"source_bytes,omitempty"` // 转码前源文件体积（合并时为各分段之和）
+	OutputBytes  *int64      `json:"output_bytes,omitempty"` // 转码后输出文件体积
 }
 
 // PipelineTask 管道任务（持久化到数据库）
@@ -344,4 +346,9 @@ func (pt *PipelineTask) GetLastStageResult() *StageResult {
 		return nil
 	}
 	return &pt.StageResults[len(pt.StageResults)-1]
+}
+
+// SizeReporter 由记录转码前后体积的阶段实现。
+type SizeReporter interface {
+	GetSizeComparison() (sourceBytes, outputBytes int64, ok bool)
 }

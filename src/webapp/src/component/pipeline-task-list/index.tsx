@@ -59,6 +59,8 @@ interface StageResult {
   commands?: string[];
   logs?: string;
   error_message?: string;
+  source_bytes?: number;
+  output_bytes?: number;
 }
 
 // Pipeline 任务
@@ -423,6 +425,46 @@ class PipelineTaskList extends Component<object, PipelineTaskListState> {
   };
 
   // 渲染文件列表
+  // 格式化字节数为易读单位（1024 进制），与后端日志保持一致
+  formatBytes = (n: number): string => {
+    const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+    const abs = Math.abs(n);
+    if (abs < 1024) return '' + abs + ' B';
+    let v = abs;
+    let i = 0;
+    while (v >= 1024 && i < units.length - 1) {
+      v /= 1024;
+      i++;
+    }
+    return '' + (v >= 100 ? v.toFixed(1) : v.toFixed(2)) + ' ' + units[i];
+  };
+
+  // 转码前后体积对比（convert_mkv_hevc / merge_mkv_hevc 阶段记录）
+  renderSizeComparison = (result: StageResult) => {
+    const src = result.source_bytes;
+    const out = result.output_bytes;
+    if (src === undefined || out === undefined || src <= 0) return null;
+    const diff = src - out;
+    const pct = (Math.abs(diff) / src) * 100;
+    const ratio = out / src;
+    let change: JSX.Element;
+    if (diff > 0) {
+      change = <Text type="success">节省 {this.formatBytes(diff)} ({pct.toFixed(1)}%)</Text>;
+    } else if (diff < 0) {
+      change = <Text type="warning">增大 {this.formatBytes(-diff)} ({pct.toFixed(1)}%)</Text>;
+    } else {
+      change = <Text type="secondary">体积不变</Text>;
+    }
+    return (
+      <div style={{ marginBottom: 8 }}>
+        <Text strong>体积对比：</Text>
+        <Text>原体积 {this.formatBytes(src)} → 新体积 {this.formatBytes(out)}，</Text>
+        {change}
+        <Text type="secondary">，压缩比 {ratio.toFixed(2)}</Text>
+      </div>
+    );
+  };
+
   renderFileList = (files: FileInfo[], title: string) => {
     if (!files || files.length === 0) return null;
 
@@ -494,6 +536,7 @@ class PipelineTaskList extends Component<object, PipelineTaskListState> {
             }
             key={index}
           >
+            {this.renderSizeComparison(result)}
             {this.renderFileList(result.input_files || [], '输入文件')}
             {this.renderFileList(result.output_files || [], '输出文件')}
             {result.error_message && (

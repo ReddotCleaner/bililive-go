@@ -119,6 +119,7 @@ type ConvertMkvHevcStage struct {
 	deleteSource  bool
 	maxConcurrent int
 	outputDir     string
+	sizes         SizeComparison
 	merge         bool // merge_mkv_hevc：把输入的多个分段合并为一个文件后转码
 	commands      []string
 	logs          string
@@ -248,6 +249,7 @@ func (s *ConvertMkvHevcStage) executeMerge(ctx *pipeline.PipelineContext, log he
 
 	merged := pipeline.NewVideoFileInfo(result.Output)
 	merged.SourcePath = paths[0]
+	s.recordSizeComparison(log, paths, result.Output, fmt.Sprintf("合并 %d 个分段: ", len(paths)))
 	isCandidate := make(map[string]bool, len(paths))
 	for _, p := range paths {
 		isCandidate[p] = true
@@ -316,6 +318,7 @@ func (s *ConvertMkvHevcStage) executeEach(ctx *pipeline.PipelineContext, log hev
 		converted := pipeline.NewVideoFileInfo(result.Output)
 		converted.SourcePath = file.Path
 		output = append(output, converted)
+		s.recordSizeComparison(log, []string{file.Path}, result.Output, filepath.Base(file.Path)+": ")
 		if s.deleteSource && !strings.EqualFold(file.Path, result.Output) {
 			// 由 Executor 在整个管道成功后统一删除。
 			file.Deletable = true
@@ -324,6 +327,11 @@ func (s *ConvertMkvHevcStage) executeEach(ctx *pipeline.PipelineContext, log hev
 		output = append(output, file)
 		s.logs += fmt.Sprintf("转码完成: %s -> %s\n", filepath.Base(file.Path), filepath.Base(result.Output))
 		log.Infof("MKV/H.265 转码完成: %s", result.Output)
+	}
+	if s.sizes.Count > 1 {
+		line := "合计 " + FormatSizeComparison(s.sizes.SourceBytes, s.sizes.OutputBytes)
+		s.logs += line + "\n"
+		log.Infof("MKV/H.265 %s", line)
 	}
 	return output, nil
 }

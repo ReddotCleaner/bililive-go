@@ -99,6 +99,7 @@ func (e *Executor) Execute(
 		var err error
 		var commands []string
 		var logs string
+		var sizes *[2]int64
 
 		// 记录阶段开始时间
 		stageStartTime := getTimeNow()
@@ -113,7 +114,7 @@ func (e *Executor) Execute(
 				"stage_name":  stageCfg.Name,
 				"input_count": len(files),
 			}).Debug("executing stage")
-			output, commands, logs, err = e.executeStage(ctx, stageCfg, files)
+			output, commands, logs, sizes, err = e.executeStage(ctx, stageCfg, files)
 		}
 
 		// 回填新产出文件的 Size（阶段内构造 FileInfo 时可能未 stat）
@@ -128,6 +129,10 @@ func (e *Executor) Execute(
 			Logs:       logs,
 		}
 		result.StartedAt = stageStartTime
+		if sizes != nil {
+			src, out := sizes[0], sizes[1]
+			result.SourceBytes, result.OutputBytes = &src, &out
+		}
 
 		if err != nil {
 			result.Status = StageStatusFailed
@@ -382,23 +387,23 @@ func (e *Executor) executeStage(
 	ctx *PipelineContext,
 	stageCfg StageConfig,
 	input []FileInfo,
-) (output []FileInfo, commands []string, logs string, err error) {
+) (output []FileInfo, commands []string, logs string, sizes *[2]int64, err error) {
 	// 获取工厂
 	factory, ok := e.getFactory(stageCfg.Name)
 	if !ok {
-		return nil, nil, "", fmt.Errorf("unknown stage: %s", stageCfg.Name)
+		return nil, nil, "", nil, fmt.Errorf("unknown stage: %s", stageCfg.Name)
 	}
 
 	// 创建阶段实例
 	stage, err := factory(stageCfg)
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("failed to create stage %s: %w", stageCfg.Name, err)
+		return nil, nil, "", nil, fmt.Errorf("failed to create stage %s: %w", stageCfg.Name, err)
 	}
 
 	// 执行阶段
 	output, err = stage.Execute(ctx, input)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", nil, err
 	}
 
 	// 如果阶段实现了 CommandRecorder 接口，获取命令记录
@@ -407,7 +412,14 @@ func (e *Executor) executeStage(
 		logs = cr.GetLogs()
 	}
 
-	return output, commands, logs, nil
+	// 如果阶段实现了 SizeReporter，记录转码前后体积
+	if sr, ok := stage.(SizeReporter); ok {
+		if src, out, has := sr.GetSizeComparison(); has {
+			sizes = &[2]int64{src, out}
+		}
+	}
+
+	return output, commands, logs, sizes, nil
 }
 
 // executeParallel 并行执行多个阶段
@@ -441,7 +453,7 @@ func (e *Executor) executeParallel(
 			defer wg.Done()
 
 			// 每个并行分支使用相同的输入
-			out, cmds, lg, err := e.executeStage(ctx, stageCfg, input)
+			out, cmds, lg, _, err := e.executeStage(ctx, stageCfg, input)
 			results <- parallelResult{
 				index:    i,
 				output:   out,
